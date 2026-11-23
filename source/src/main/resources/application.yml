@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: spectest-web
+  datasource:
+    url: ${SPECTEST_DB_URL:jdbc:postgresql://localhost:5432/spectest}
+    username: ${SPECTEST_DB_USER:spectest}
+    password: ${SPECTEST_DB_PASSWORD:spectest_dev_pass}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 26MB
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-stacktrace: never
+    include-message: never
+
+spectest:
+  storage:
+    workspaces-dir: ${SPECTEST_WORKSPACES_DIR:./data/workspaces}
+    max-zip-bytes: 26214400
+    max-extracted-bytes: 104857600
+    max-zip-entries: 2000
+  llm:
+    endpoint: ${SPECTEST_LLM_ENDPOINT:https://api.openai.com/v1/chat/completions}
+    model: ${SPECTEST_LLM_MODEL:gpt-4o-mini}
+    api-key: ${SPECTEST_LLM_API_KEY:}
+    timeout-seconds: 45
+    max-retries: 2
+  sandbox:
+    docker-image: ${SPECTEST_SANDBOX_IMAGE:maven:3.9.9-eclipse-temurin-21}
+    timeout-seconds: 60
+    cpu-limit: "1"
+    memory-limit: "1g"
+    max-concurrent-runs: 2
+
+logging:
+  level:
+    com.spectest.web: INFO
