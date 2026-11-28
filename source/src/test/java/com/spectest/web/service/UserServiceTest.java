@@ -3,11 +3,13 @@ package com.spectest.web.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.spectest.web.persistence.AppUser;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +20,9 @@ class UserServiceTest {
 
     @Autowired
     UserService users;
+
+    @Autowired
+    PasswordEncoder passwordEncoder;
 
     @Test
     void registersWithBcryptHash() {
@@ -35,5 +40,13 @@ class UserServiceTest {
     void rejectsDuplicateEmail() {
         assertThrows(ValidationException.class,
             () -> users.registerUser("admin@spectest.local", "Dup", "longpassword1"));
+    }
+
+    @Test
+    void seededDemoCredentialsMatchV3MigrationHashes() {
+        AppUser admin = users.getByEmail("admin@spectest.local");
+        AppUser demo = users.getByEmail("demo@spectest.local");
+        assertTrue(passwordEncoder.matches("AdminPass123!", admin.getPasswordHash()));
+        assertTrue(passwordEncoder.matches("DemoUser123!", demo.getPasswordHash()));
     }
 }
