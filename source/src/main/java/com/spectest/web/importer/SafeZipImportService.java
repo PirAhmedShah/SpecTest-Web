@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,28 +39,47 @@ public class SafeZipImportService {
     }
 
     public ImportResult importProjectZip(String workspaceSlug, byte[] zipBytes) {
-        if (zipBytes == null || zipBytes.length == 0) {
-            throw new ValidationException("Uploaded ZIP file is empty.");
-        }
-        if (zipBytes.length > maxZipBytes) {
-            throw new ValidationException("ZIP file exceeds maximum allowed size of 25 MB.");
-        }
+        validateRawArchive(zipBytes);
 
+        String safeSlug = slugifyWorkspaceName(workspaceSlug);
         String sha256 = computeSha256(zipBytes);
-        Path targetDir = workspacesDir.resolve(workspaceSlug + "-" + sha256.substring(0, 12)).normalize();
+        Path targetDir = workspacesDir.resolve(safeSlug + "-" + sha256.substring(0, 12)).normalize();
+        if (!targetDir.startsWith(workspacesDir)) {
+            throw new ValidationException("Invalid workspace target directory.");
+        }
 
         try {
             LegacyZipExtractor.ExtractionSummary summary =
                 extractor.extract(new ByteArrayInputStream(zipBytes), targetDir);
             Path projectRoot = locateMavenRoot(summary.rootDirectory());
             log.info("Imported Maven workspace slug={} entries={} bytes={} sha256={}",
-                workspaceSlug, summary.entryCount(), summary.totalBytes(), sha256);
+                safeSlug, summary.entryCount(), summary.totalBytes(), sha256);
             return new ImportResult(projectRoot.toString(), sha256, summary.entryCount());
         } catch (ValidationException ex) {
             throw ex;
         } catch (IOException ex) {
             throw new SpecTestException("ZIP_IMPORT_ERROR", "Failed to extract uploaded ZIP archive.", ex);
         }
+    }
+
+    void validateRawArchive(byte[] zipBytes) {
+        if (zipBytes == null || zipBytes.length == 0) {
+            throw new ValidationException("Uploaded ZIP file is empty.");
+        }
+        if (zipBytes.length > maxZipBytes) {
+            throw new ValidationException("ZIP file exceeds maximum allowed size of 25 MB.");
+        }
+    }
+
+    String slugifyWorkspaceName(String rawName) {
+        if (rawName == null || rawName.isBlank()) {
+            return "workspace";
+        }
+        String slug = rawName.trim()
+            .toLowerCase(Locale.ROOT)
+            .replaceAll("[^a-z0-9]+", "-")
+            .replaceAll("^-+|-+$", "");
+        return slug.isEmpty() ? "workspace" : slug;
     }
 
     /**
