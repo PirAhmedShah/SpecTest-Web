@@ -42,18 +42,33 @@ public class LegacyZipExtractor {
                 if (entryCount > maxEntries) {
                     throw new ValidationException("ZIP archive exceeds maximum allowed entries (" + maxEntries + ").");
                 }
-
-                Path resolvedPath = resolveSafeTarget(normalizedRoot, entry.getName());
-                if (entry.isDirectory()) {
-                    Files.createDirectories(resolvedPath);
-                } else {
-                    Files.createDirectories(resolvedPath.getParent());
-                    totalBytes = copyBounded(zis, resolvedPath, buffer, totalBytes);
-                }
+                totalBytes = extractSingleEntry(zis, entry, normalizedRoot, buffer, totalBytes);
                 zis.closeEntry();
             }
         }
         return new ExtractionSummary(entryCount, totalBytes, normalizedRoot);
+    }
+
+    private long extractSingleEntry(
+            ZipInputStream zis,
+            ZipEntry entry,
+            Path normalizedRoot,
+            byte[] buffer,
+            long currentTotal) throws IOException {
+        Path resolvedPath = resolveSafeTarget(normalizedRoot, entry.getName());
+        if (entry.isDirectory()) {
+            Files.createDirectories(resolvedPath);
+            return currentTotal;
+        }
+        ensureParentDirectory(resolvedPath);
+        return copyBounded(zis, resolvedPath, buffer, currentTotal);
+    }
+
+    private void ensureParentDirectory(Path targetFile) throws IOException {
+        Path parent = targetFile.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
     }
 
     /**
