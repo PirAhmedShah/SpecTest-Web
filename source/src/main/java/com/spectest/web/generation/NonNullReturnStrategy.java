@@ -1,21 +1,17 @@
 package com.spectest.web.generation;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.spectest.web.parser.JavaAstInventoryService;
 import com.spectest.web.persistence.Invariant;
 import com.spectest.web.service.ValidationException;
-import java.util.List;
 import org.springframework.stereotype.Component;
 
 @Component
-public class NonNullReturnStrategy implements PropertyTemplateStrategy {
-
-    private final ObjectMapper objectMapper;
+public class NonNullReturnStrategy extends AbstractPropertyStrategy {
 
     public NonNullReturnStrategy(ObjectMapper objectMapper) {
-        this.objectMapper = objectMapper;
+        super(objectMapper);
     }
 
     @Override
@@ -52,43 +48,17 @@ public class NonNullReturnStrategy implements PropertyTemplateStrategy {
         int maxInt = getOptionalInt(root, "maxInt", 1000);
 
         JavaAstInventoryService.MethodSignature method = context.method();
-        String fqcn = method.className();
-        String simpleClass = fqcn.contains(".") ? fqcn.substring(fqcn.lastIndexOf('.') + 1) : fqcn;
+        String targetCall = buildTargetCall(method);
+        String body = "        String result = " + targetCall + ";\n"
+            + "        Assertions.assertNotNull(result, \"Expected non-null return for "
+            + method.methodName() + "\");\n";
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("package ").append(context.generatedPackage()).append(";\n\n");
-        if (fqcn.contains(".")) {
-            sb.append("import ").append(fqcn).append(";\n");
-        }
-        sb.append("import net.jqwik.api.*;\n");
-        sb.append("import net.jqwik.api.constraints.*;\n");
-        sb.append("import org.junit.jupiter.api.Assertions;\n\n");
-        sb.append("public class ").append(context.generatedClassName()).append(" {\n\n");
-        sb.append("    @Property(tries = ").append(context.sampleCount()).append(")\n");
-        sb.append("    void propertyHolds(");
-
-        List<JavaAstInventoryService.ParamInfo> params = method.parameters();
-        StringBuilder args = new StringBuilder();
-        for (int i = 0; i < params.size(); i++) {
-            JavaAstInventoryService.ParamInfo param = params.get(i);
-            String varName = "p" + i;
-            if (i > 0) {
-                sb.append(", ");
-                args.append(", ");
-            }
-            sb.append(formatParam(param.type(), varName, minLength, maxLength, minInt, maxInt));
-            args.append(varName);
-        }
-        sb.append(") {\n");
-        String targetCall = method.isStatic()
-            ? simpleClass + "." + method.methodName() + "(" + args + ")"
-            : "new " + simpleClass + "()." + method.methodName() + "(" + args + ")";
-        sb.append("        String result = ").append(targetCall).append(";\n");
-        sb.append("        Assertions.assertNotNull(result, \"Expected non-null return for ")
-            .append(method.methodName()).append("\");\n");
-        sb.append("    }\n");
-        sb.append("}\n");
-        return sb.toString();
+        return renderPropertyTestClass(
+            context,
+            "",
+            (idx, param) -> formatParam(param.type(), "p" + idx, minLength, maxLength, minInt, maxInt),
+            body
+        );
     }
 
     private String formatParam(String type, String varName, int minLen, int maxLen, int minInt, int maxInt) {
@@ -99,21 +69,6 @@ public class NonNullReturnStrategy implements PropertyTemplateStrategy {
             case "boolean" -> "@ForAll boolean " + varName;
             default -> "@ForAll @StringLength(min = " + minLen + ", max = " + maxLen + ") String " + varName;
         };
-    }
-
-    private JsonNode parseObject(String configJson) {
-        if (configJson == null || configJson.isBlank()) {
-            throw new ValidationException("Invariant config_json must be a valid JSON object.");
-        }
-        try {
-            JsonNode node = objectMapper.readTree(configJson);
-            if (!node.isObject()) {
-                throw new ValidationException("Invariant config_json must be a JSON object.");
-            }
-            return node;
-        } catch (JsonProcessingException ex) {
-            throw new ValidationException("Invariant config_json is not valid JSON.");
-        }
     }
 
     private int getOptionalInt(JsonNode root, String field, int defaultVal) {

@@ -1,6 +1,5 @@
 package com.spectest.web.generation;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.spectest.web.parser.JavaAstInventoryService;
@@ -12,7 +11,7 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 @Component
-public class ExceptionOnInvalidInputStrategy implements PropertyTemplateStrategy {
+public class ExceptionOnInvalidInputStrategy extends AbstractPropertyStrategy {
 
     private static final Pattern SAFE_EXCEPTION_PATTERN = Pattern.compile(
         "^(IllegalArgumentException|IllegalStateException|NullPointerException|"
@@ -22,10 +21,8 @@ public class ExceptionOnInvalidInputStrategy implements PropertyTemplateStrategy
 
     private static final Set<String> VALID_MODES = Set.of("NEGATIVE", "ZERO_OR_NEGATIVE", "NULL_OR_BLANK", "RANGE");
 
-    private final ObjectMapper objectMapper;
-
     public ExceptionOnInvalidInputStrategy(ObjectMapper objectMapper) {
-        this.objectMapper = objectMapper;
+        super(objectMapper);
     }
 
     @Override
@@ -75,55 +72,25 @@ public class ExceptionOnInvalidInputStrategy implements PropertyTemplateStrategy
         JavaAstInventoryService.MethodSignature method = context.method();
         int targetIdx = resolveTargetParamIndex(root, method);
 
-        String fqcn = method.className();
-        String simpleClass = fqcn.contains(".") ? fqcn.substring(fqcn.lastIndexOf('.') + 1) : fqcn;
+        String extraBody = "NULL_OR_BLANK".equals(invalidMode)
+            ? "    @Provide\n"
+                + "    Arbitrary<String> blankOrNullStrings() {\n"
+                + "        return Arbitraries.of(null, \"\", \" \", \"\\t\", \"   \");\n"
+                + "    }\n\n"
+            : "";
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("package ").append(context.generatedPackage()).append(";\n\n");
-        if (fqcn.contains(".")) {
-            sb.append("import ").append(fqcn).append(";\n");
-        }
-        sb.append("import net.jqwik.api.*;\n");
-        sb.append("import net.jqwik.api.constraints.*;\n");
-        sb.append("import org.junit.jupiter.api.Assertions;\n\n");
-        sb.append("public class ").append(context.generatedClassName()).append(" {\n\n");
+        String targetCall = buildTargetCall(method);
+        String body = "        Assertions.assertThrows(" + exceptionClass
+            + ".class, () -> " + targetCall + ");\n";
 
-        boolean needsBlankProvider = "NULL_OR_BLANK".equals(invalidMode);
-        if (needsBlankProvider) {
-            sb.append("    @Provide\n");
-            sb.append("    Arbitrary<String> blankOrNullStrings() {\n");
-            sb.append("        return Arbitraries.of(null, \"\", \" \", \"\\t\", \"   \");\n");
-            sb.append("    }\n\n");
-        }
-
-        sb.append("    @Property(tries = ").append(context.sampleCount()).append(")\n");
-        sb.append("    void propertyHolds(");
-
-        List<JavaAstInventoryService.ParamInfo> params = method.parameters();
-        StringBuilder args = new StringBuilder();
-        for (int i = 0; i < params.size(); i++) {
-            JavaAstInventoryService.ParamInfo param = params.get(i);
-            String varName = "p" + i;
-            if (i > 0) {
-                sb.append(", ");
-                args.append(", ");
-            }
-            if (i == targetIdx) {
-                sb.append(formatInvalidParam(param.type(), varName, invalidMode, root));
-            } else {
-                sb.append(formatValidParam(param.type(), varName));
-            }
-            args.append(varName);
-        }
-        sb.append(") {\n");
-        String targetCall = method.isStatic()
-            ? simpleClass + "." + method.methodName() + "(" + args + ")"
-            : "new " + simpleClass + "()." + method.methodName() + "(" + args + ")";
-        sb.append("        Assertions.assertThrows(").append(exceptionClass)
-            .append(".class, () -> ").append(targetCall).append(");\n");
-        sb.append("    }\n");
-        sb.append("}\n");
-        return sb.toString();
+        return renderPropertyTestClass(
+            context,
+            extraBody,
+            (idx, param) -> idx == targetIdx
+                ? formatInvalidParam(param.type(), "p" + idx, invalidMode, root)
+                : formatValidParam(param.type(), "p" + idx),
+            body
+        );
     }
 
     private int resolveTargetParamIndex(JsonNode root, JavaAstInventoryService.MethodSignature method) {
@@ -205,31 +172,6 @@ public class ExceptionOnInvalidInputStrategy implements PropertyTemplateStrategy
             case "double" -> "@ForAll @DoubleRange(min = -10000.0, max = -0.01) double " + varName;
             default -> "@ForAll @IntRange(min = -10000, max = -1) int " + varName;
         };
-    }
-
-    private String formatValidParam(String type, String varName) {
-        return switch (type) {
-            case "int" -> "@ForAll @IntRange(min = 1, max = 1000) int " + varName;
-            case "long" -> "@ForAll @LongRange(min = 1L, max = 1000L) long " + varName;
-            case "double" -> "@ForAll @DoubleRange(min = 1.0, max = 1000.0) double " + varName;
-            case "boolean" -> "@ForAll boolean " + varName;
-            default -> "@ForAll @StringLength(min = 1, max = 30) @AlphaChars String " + varName;
-        };
-    }
-
-    private JsonNode parseObject(String configJson) {
-        if (configJson == null || configJson.isBlank()) {
-            throw new ValidationException("Invariant config_json must be a valid JSON object.");
-        }
-        try {
-            JsonNode node = objectMapper.readTree(configJson);
-            if (!node.isObject()) {
-                throw new ValidationException("Invariant config_json must be a JSON object.");
-            }
-            return node;
-        } catch (JsonProcessingException ex) {
-            throw new ValidationException("Invariant config_json is not valid JSON.");
-        }
     }
 
     private String getRequiredText(JsonNode root, String field) {
