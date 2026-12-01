@@ -42,115 +42,29 @@ public class JavaAstInventoryService {
             throw new AstParseException("Missing src/main/java directory in Maven project.");
         }
 
-        List<Path> javaFiles;
-        try (var stream = Files.walk(sourceDir)) {
-            javaFiles = stream
-                .filter(Files::isRegularFile)
-                .filter(path -> path.getFileName().toString().endsWith(".java"))
-                .sorted(Comparator.comparing(Path::toString))
-                .toList();
-        } catch (IOException ex) {
-            throw new AstParseException("Failed to traverse src/main/java directory.", ex);
-        }
-
-        ParserConfiguration config = new ParserConfiguration()
-            .setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_21);
-        JavaParser parser = new JavaParser(config);
+        List<Path> javaFiles = collectJavaFiles(sourceDir);
+        JavaParser parser = new JavaParser(
+            new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_21));
 
         List<ClassInventory> classes = new ArrayList<>();
         for (Path javaFile : javaFiles) {
-            String relativePath = projectRoot.relativize(javaFile).toString().replace('\\', '/');
-            CompilationUnit cu;
-            try {
-                String source = Files.readString(javaFile, StandardCharsets.UTF_8);
-                ParseResult<CompilationUnit> result = parser.parse(source);
-                if (!result.isSuccessful() || result.getResult().isEmpty()) {
-                    String summary = result.getProblems().stream()
-                        .limit(3)
-                        .map(Problem::getVerboseMessage)
-                        .collect(Collectors.joining("; "));
-                    if (summary.isBlank()) {
-                        summary = "Syntax error";
-                    }
-                    throw new AstParseException("Java syntax error in " + relativePath + ": " + summary);
-                }
-                cu = result.getResult().get();
-            } catch (IOException ex) {
-                throw new AstParseException("Failed to read Java source file: " + relativePath, ex);
-            }
-
+            CompilationUnit cu = parseCompilationUnit(parser, projectRoot, javaFile);
             String packageName = cu.getPackageDeclaration()
                 .map(pkg -> pkg.getNameAsString())
                 .orElse("");
-
             for (TypeDeclaration<?> typeDecl : cu.findAll(TypeDeclaration.class)) {
-                if (!typeDecl.isTopLevelType() && !(typeDecl.isNestedType() && typeDecl.isPublic() && typeDecl.isStatic())) {
+                if (!isEligibleClass(typeDecl)) {
                     continue;
                 }
-                if (typeDecl.isEnumDeclaration() || typeDecl.isAnnotationDeclaration()) {
-                    continue;
-                }
-                boolean isEligibleType = false;
-                boolean hasNoArgConstructor = false;
-                if (typeDecl instanceof ClassOrInterfaceDeclaration cid) {
-                    if (!cid.isInterface() && !cid.isAbstract() && cid.isPublic()) {
-                        hasNoArgConstructor = cid.getConstructors().isEmpty()
-                            || cid.getConstructors().stream().anyMatch(c -> c.isPublic() && c.getParameters().isEmpty());
-                        isEligibleType = true;
-                    }
-                } else if (typeDecl instanceof RecordDeclaration rd && rd.isPublic()) {
-                    hasNoArgConstructor = false;
-                    isEligibleType = true;
-                }
-                if (!isEligibleType) {
-                    continue;
-                }
-
+                boolean hasNoArgConstructor = hasPublicNoArgConstructor(typeDecl);
                 String simpleName = typeDecl.getNameAsString();
                 String fqcn = typeDecl.getFullyQualifiedName()
                     .orElse(packageName.isEmpty() ? simpleName : packageName + "." + simpleName);
 
-                List<MethodSignature> eligibleMethods = new ArrayList<>();
-                for (MethodDeclaration method : typeDecl.getMethods()) {
-                    if (!method.isPublic() || method.isAbstract()) {
-                        continue;
-                    }
-                    if (!hasNoArgConstructor && !method.isStatic()) {
-                        continue;
-                    }
-                    String rawReturnType = method.getType().asString();
-                    if (!SUPPORTED_TYPES.contains(rawReturnType)) {
-                        continue;
-                    }
-                    boolean allParamsSupported = true;
-                    List<ParamInfo> params = new ArrayList<>();
-                    for (Parameter param : method.getParameters()) {
-                        String rawParamType = param.getType().asString();
-                        if (!SUPPORTED_TYPES.contains(rawParamType)) {
-                            allParamsSupported = false;
-                            break;
-                        }
-                        String normalizedParamType = "java.lang.String".equals(rawParamType) ? "String" : rawParamType;
-                        params.add(new ParamInfo(param.getNameAsString(), normalizedParamType));
-                    }
-                    if (!allParamsSupported) {
-                        continue;
-                    }
-                    String normalizedReturnType = "java.lang.String".equals(rawReturnType) ? "String" : rawReturnType;
-                    String paramListDisplay = params.stream()
-                        .map(ParamInfo::type)
-                        .collect(Collectors.joining(", "));
-                    String signatureDisplay = method.getNameAsString() + "(" + paramListDisplay + ")";
-                    eligibleMethods.add(new MethodSignature(
-                        fqcn,
-                        method.getNameAsString(),
-                        signatureDisplay,
-                        normalizedReturnType,
-                        params,
-                        method.isStatic(),
-                        hasNoArgConstructor
-                    ));
-                }
+                List<MethodSignature> eligibleMethods = typeDecl.getMethods().stream()
+                    .filter(method -> isEligibleMethod(method, hasNoArgConstructor))
+                    .map(method -> toMethodSignature(fqcn, method, hasNoArgConstructor))
+                    .toList();
 
                 boolean hasStaticMethod = eligibleMethods.stream().anyMatch(MethodSignature::isStatic);
                 if (!eligibleMethods.isEmpty() && (hasNoArgConstructor || hasStaticMethod)) {
@@ -160,6 +74,96 @@ public class JavaAstInventoryService {
         }
 
         return new InventoryResult(classes, javaFiles.size());
+    }
+
+    private List<Path> collectJavaFiles(Path sourceDir) {
+        try (var stream = Files.walk(sourceDir)) {
+            return stream
+                .filter(Files::isRegularFile)
+                .filter(path -> path.getFileName().toString().endsWith(".java"))
+                .sorted(Comparator.comparing(Path::toString))
+                .toList();
+        } catch (IOException ex) {
+            throw new AstParseException("Failed to traverse src/main/java directory.", ex);
+        }
+    }
+
+    private CompilationUnit parseCompilationUnit(JavaParser parser, Path projectRoot, Path javaFile) {
+        String relativePath = projectRoot.relativize(javaFile).toString().replace('\\', '/');
+        try {
+            String source = Files.readString(javaFile, StandardCharsets.UTF_8);
+            ParseResult<CompilationUnit> result = parser.parse(source);
+            if (!result.isSuccessful() || result.getResult().isEmpty()) {
+                String summary = result.getProblems().stream()
+                    .limit(3)
+                    .map(Problem::getVerboseMessage)
+                    .collect(Collectors.joining("; "));
+                if (summary.isBlank()) {
+                    summary = "Syntax error";
+                }
+                throw new AstParseException("Java syntax error in " + relativePath + ": " + summary);
+            }
+            return result.getResult().get();
+        } catch (IOException ex) {
+            throw new AstParseException("Failed to read Java source file: " + relativePath, ex);
+        }
+    }
+
+    boolean isEligibleClass(TypeDeclaration<?> typeDecl) {
+        if (!typeDecl.isTopLevelType() && !(typeDecl.isNestedType() && typeDecl.isPublic() && typeDecl.isStatic())) {
+            return false;
+        }
+        if (typeDecl instanceof ClassOrInterfaceDeclaration cid) {
+            return !cid.isInterface() && !cid.isAbstract() && cid.isPublic();
+        }
+        return typeDecl instanceof RecordDeclaration rd && rd.isPublic();
+    }
+
+    private boolean hasPublicNoArgConstructor(TypeDeclaration<?> typeDecl) {
+        if (!(typeDecl instanceof ClassOrInterfaceDeclaration cid)) {
+            return false;
+        }
+        return cid.getConstructors().isEmpty()
+            || cid.getConstructors().stream().anyMatch(c -> c.isPublic() && c.getParameters().isEmpty());
+    }
+
+    boolean isEligibleMethod(MethodDeclaration method, boolean hasNoArgConstructor) {
+        if (!method.isPublic() || method.isAbstract()) {
+            return false;
+        }
+        if (!hasNoArgConstructor && !method.isStatic()) {
+            return false;
+        }
+        if (!SUPPORTED_TYPES.contains(method.getType().asString())) {
+            return false;
+        }
+        return method.getParameters().stream()
+            .allMatch(param -> SUPPORTED_TYPES.contains(param.getType().asString()));
+    }
+
+    MethodSignature toMethodSignature(String fqcn, MethodDeclaration method, boolean hasNoArgConstructor) {
+        List<ParamInfo> params = new ArrayList<>();
+        for (Parameter param : method.getParameters()) {
+            params.add(new ParamInfo(param.getNameAsString(), normalizeTypeName(param.getType().asString())));
+        }
+        String normalizedReturnType = normalizeTypeName(method.getType().asString());
+        String paramListDisplay = params.stream()
+            .map(ParamInfo::type)
+            .collect(Collectors.joining(", "));
+        String signatureDisplay = method.getNameAsString() + "(" + paramListDisplay + ")";
+        return new MethodSignature(
+            fqcn,
+            method.getNameAsString(),
+            signatureDisplay,
+            normalizedReturnType,
+            params,
+            method.isStatic(),
+            hasNoArgConstructor
+        );
+    }
+
+    String normalizeTypeName(String rawType) {
+        return "java.lang.String".equals(rawType) ? "String" : rawType;
     }
 
     public record ParamInfo(String name, String type) {
