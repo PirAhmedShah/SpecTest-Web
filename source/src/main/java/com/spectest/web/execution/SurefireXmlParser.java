@@ -31,9 +31,30 @@ public class SurefireXmlParser {
         if (surefireReportsDir == null || !Files.isDirectory(surefireReportsDir)) {
             return List.of();
         }
-        List<Path> xmlFiles;
+        List<Path> xmlFiles = listReportFiles(surefireReportsDir);
+        if (xmlFiles.isEmpty()) {
+            return List.of();
+        }
+
+        try {
+            DocumentBuilder builder = createSecureDocumentBuilder();
+            List<ParsedTestResult> results = new ArrayList<>();
+            for (Path xmlFile : xmlFiles) {
+                Document doc = builder.parse(xmlFile.toFile());
+                NodeList testCases = doc.getElementsByTagName("testcase");
+                for (int i = 0; i < testCases.getLength(); i++) {
+                    results.add(classifyTestCase((Element) testCases.item(i)));
+                }
+            }
+            return results;
+        } catch (ParserConfigurationException | SAXException | IOException ex) {
+            throw new SandboxExecutionException("Failed to parse Surefire XML report safely.", ex);
+        }
+    }
+
+    private List<Path> listReportFiles(Path surefireReportsDir) {
         try (var stream = Files.list(surefireReportsDir)) {
-            xmlFiles = stream
+            return stream
                 .filter(Files::isRegularFile)
                 .filter(p -> {
                     String name = p.getFileName().toString();
@@ -44,63 +65,45 @@ public class SurefireXmlParser {
         } catch (IOException ex) {
             throw new SandboxExecutionException("Failed to list Surefire report files.", ex);
         }
+    }
 
-        if (xmlFiles.isEmpty()) {
-            return List.of();
-        }
-
+    DocumentBuilder createSecureDocumentBuilder() throws ParserConfigurationException {
         DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-        try {
-            dbf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            dbf.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            dbf.setXIncludeAware(false);
-            dbf.setExpandEntityReferences(false);
-            DocumentBuilder builder = dbf.newDocumentBuilder();
+        dbf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        dbf.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        dbf.setXIncludeAware(false);
+        dbf.setExpandEntityReferences(false);
+        return dbf.newDocumentBuilder();
+    }
 
-            List<ParsedTestResult> results = new ArrayList<>();
-            for (Path xmlFile : xmlFiles) {
-                Document doc = builder.parse(xmlFile.toFile());
-                NodeList testCases = doc.getElementsByTagName("testcase");
-                for (int i = 0; i < testCases.getLength(); i++) {
-                    Element tc = (Element) testCases.item(i);
-                    String className = tc.getAttribute("classname");
-                    String name = tc.getAttribute("name");
-                    String fullName = (className == null || className.isBlank())
-                        ? name
-                        : className + "#" + name;
-                    if (fullName.length() > MAX_TEST_NAME_LENGTH) {
-                        fullName = fullName.substring(0, MAX_TEST_NAME_LENGTH);
-                    }
-                    long durationMs = parseDurationMs(tc.getAttribute("time"));
-
-                    Element skipped = firstChildElement(tc, "skipped");
-                    Element failure = firstChildElement(tc, "failure");
-                    Element error = firstChildElement(tc, "error");
-
-                    TestResult.Outcome outcome = TestResult.Outcome.PASSED;
-                    String failureMessage = null;
-                    if (skipped != null) {
-                        outcome = TestResult.Outcome.SKIPPED;
-                        failureMessage = extractDetail(skipped);
-                    } else if (failure != null) {
-                        outcome = TestResult.Outcome.FAILED;
-                        failureMessage = extractDetail(failure);
-                    } else if (error != null) {
-                        String detail = extractDetail(error);
-                        String type = error.getAttribute("type");
-                        boolean isTimeout = (type != null && type.toLowerCase(Locale.ROOT).contains("timeout"))
-                            || (detail != null && detail.toLowerCase(Locale.ROOT).contains("timed out"));
-                        outcome = isTimeout ? TestResult.Outcome.TIMED_OUT : TestResult.Outcome.ERROR;
-                        failureMessage = detail;
-                    }
-                    results.add(new ParsedTestResult(fullName, outcome, durationMs, failureMessage));
-                }
-            }
-            return results;
-        } catch (ParserConfigurationException | SAXException | IOException ex) {
-            throw new SandboxExecutionException("Failed to parse Surefire XML report safely.", ex);
+    ParsedTestResult classifyTestCase(Element tc) {
+        String className = tc.getAttribute("classname");
+        String name = tc.getAttribute("name");
+        String fullName = (className == null || className.isBlank()) ? name : className + "#" + name;
+        if (fullName.length() > MAX_TEST_NAME_LENGTH) {
+            fullName = fullName.substring(0, MAX_TEST_NAME_LENGTH);
         }
+        long durationMs = parseDurationMs(tc.getAttribute("time"));
+
+        Element skipped = firstChildElement(tc, "skipped");
+        if (skipped != null) {
+            return new ParsedTestResult(fullName, TestResult.Outcome.SKIPPED, durationMs, extractDetail(skipped));
+        }
+        Element failure = firstChildElement(tc, "failure");
+        if (failure != null) {
+            return new ParsedTestResult(fullName, TestResult.Outcome.FAILED, durationMs, extractDetail(failure));
+        }
+        Element error = firstChildElement(tc, "error");
+        if (error != null) {
+            String detail = extractDetail(error);
+            String type = error.getAttribute("type");
+            boolean isTimeout = (type != null && type.toLowerCase(Locale.ROOT).contains("timeout"))
+                || (detail != null && detail.toLowerCase(Locale.ROOT).contains("timed out"));
+            TestResult.Outcome outcome = isTimeout ? TestResult.Outcome.TIMED_OUT : TestResult.Outcome.ERROR;
+            return new ParsedTestResult(fullName, outcome, durationMs, detail);
+        }
+        return new ParsedTestResult(fullName, TestResult.Outcome.PASSED, durationMs, null);
     }
 
     private Element firstChildElement(Element parent, String tagName) {
