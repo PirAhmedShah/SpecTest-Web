@@ -36,10 +36,8 @@ public class DockerSandboxFacade {
         """;
 
     private final Path workspacesDir;
-    private final String dockerImage;
     private final int timeoutSeconds;
-    private final String cpuLimit;
-    private final String memoryLimit;
+    private final DockerCommandBuilder commandBuilder;
     private final ProcessExecutor processExecutor;
     private final SurefireXmlParser surefireXmlParser;
 
@@ -52,10 +50,8 @@ public class DockerSandboxFacade {
             ProcessExecutor processExecutor,
             SurefireXmlParser surefireXmlParser) {
         this.workspacesDir = Path.of(workspacesDir).toAbsolutePath().normalize();
-        this.dockerImage = dockerImage;
         this.timeoutSeconds = Math.max(1, timeoutSeconds);
-        this.cpuLimit = cpuLimit;
-        this.memoryLimit = memoryLimit;
+        this.commandBuilder = new DockerCommandBuilder(dockerImage, cpuLimit, memoryLimit);
         this.processExecutor = processExecutor;
         this.surefireXmlParser = surefireXmlParser;
     }
@@ -68,31 +64,8 @@ public class DockerSandboxFacade {
 
         Path sandboxDir = null;
         try {
-            sandboxDir = Files.createTempDirectory("spectest-sandbox-");
-            copyDirectory(sourceRoot, sandboxDir, true);
-
-            if (runType == TestRun.RunType.GENERATED) {
-                Path stagingDir = workspacesDir.resolve("generated-tests")
-                    .resolve(String.valueOf(workspace.getId()))
-                    .normalize();
-                if (Files.isDirectory(stagingDir)) {
-                    copyDirectory(stagingDir, sandboxDir, false);
-                }
-                ensureJqwikDependency(sandboxDir.resolve("pom.xml"));
-            }
-
-            List<String> command = List.of(
-                "docker", "run", "--rm",
-                "--network=none",
-                "--user", "1000:1000",
-                "--cap-drop=ALL",
-                "--cpus=" + cpuLimit,
-                "--memory=" + memoryLimit,
-                "-v", sandboxDir.toAbsolutePath().normalize() + ":/workspace:rw",
-                "-w", "/workspace",
-                dockerImage,
-                "mvn", "-B", "test"
-            );
+            sandboxDir = prepareSandboxCopy(sourceRoot, workspace.getId(), runType);
+            List<String> command = commandBuilder.buildDockerRunCommand(sandboxDir);
 
             log.info("Launching Docker sandbox runType={} workspaceId={} timeout={}s",
                 runType, workspace.getId(), timeoutSeconds);
@@ -125,6 +98,21 @@ public class DockerSandboxFacade {
                 deleteDirectoryQuietly(sandboxDir);
             }
         }
+    }
+
+    Path prepareSandboxCopy(Path sourceRoot, Long workspaceId, TestRun.RunType runType) throws IOException {
+        Path sandboxDir = Files.createTempDirectory("spectest-sandbox-");
+        copyDirectory(sourceRoot, sandboxDir, true);
+        if (runType == TestRun.RunType.GENERATED) {
+            Path stagingDir = workspacesDir.resolve("generated-tests")
+                .resolve(String.valueOf(workspaceId))
+                .normalize();
+            if (Files.isDirectory(stagingDir)) {
+                copyDirectory(stagingDir, sandboxDir, false);
+            }
+            ensureJqwikDependency(sandboxDir.resolve("pom.xml"));
+        }
+        return sandboxDir;
     }
 
     private void copyDirectory(Path source, Path target, boolean excludeTargetDir) throws IOException {
