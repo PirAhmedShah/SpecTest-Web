@@ -13,7 +13,7 @@
 
     <groupId>com.spectest</groupId>
     <artifactId>spectest-web</artifactId>
-    <version>0.1.0-alpha</version>
+    <version>0.2.0-beta</version>
     <name>SpecTest Web</name>
     <description>Specification-Guided Property-Based Testing Assistant (SCD Lean 3-Week MVP)</description>
 
