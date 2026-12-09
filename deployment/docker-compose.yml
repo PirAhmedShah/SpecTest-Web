@@ -1,0 +1,60 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: spectest-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${SPECTEST_DB_NAME:-spectest}
+      POSTGRES_USER: ${SPECTEST_DB_USER:-spectest}
+      POSTGRES_PASSWORD: ${SPECTEST_DB_PASSWORD:?Set SPECTEST_DB_PASSWORD}
+    volumes:
+      - spectest_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SPECTEST_DB_USER:-spectest} -d ${SPECTEST_DB_NAME:-spectest}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+    container_name: spectest-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPECTEST_DB_URL: jdbc:postgresql://postgres:5432/${SPECTEST_DB_NAME:-spectest}
+      SPECTEST_DB_USER: ${SPECTEST_DB_USER:-spectest}
+      SPECTEST_DB_PASSWORD: ${SPECTEST_DB_PASSWORD:?Set SPECTEST_DB_PASSWORD}
+      SPECTEST_WORKSPACES_DIR: /app/data/workspaces
+      SPECTEST_LLM_ENDPOINT: ${SPECTEST_LLM_ENDPOINT:-https://api.openai.com/v1/chat/completions}
+      SPECTEST_LLM_MODEL: ${SPECTEST_LLM_MODEL:-gpt-4o-mini}
+      SPECTEST_LLM_API_KEY: ${SPECTEST_LLM_API_KEY:-}
+      SPECTEST_SANDBOX_IMAGE: ${SPECTEST_SANDBOX_IMAGE:-maven:3.9.9-eclipse-temurin-21}
+    volumes:
+      - spectest_workspaces:/app/data/workspaces
+      - /var/run/docker.sock:/var/run/docker.sock
+    expose:
+      - "8080"
+
+  nginx:
+    image: nginx:alpine
+    container_name: spectest-nginx
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - spectest_certs:/etc/letsencrypt:ro
+      - spectest_acme:/var/www/certbot:ro
+
+volumes:
+  spectest_pgdata:
+  spectest_workspaces:
+  spectest_certs:
+  spectest_acme:

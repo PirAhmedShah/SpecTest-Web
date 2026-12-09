@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Dashboard')}"></head>
+<body>
+<div th:replace="~{fragments/layout :: navbar}"></div>
+<div th:replace="~{fragments/layout :: alerts}"></div>
+
+<div class="container pb-5">
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="card p-3">
+                <h1 class="h5 mb-3">Accessible Workspaces</h1>
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>SHA-256</th>
+                            <th>State</th>
+                            <th>Visibility</th>
+                            <th>Actions</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="ws : ${workspaces}">
+                            <td>
+                                <a th:href="@{'/workspaces/' + ${ws.id}}" class="fw-semibold text-decoration-none"
+                                   th:text="${ws.name}">Workspace</a>
+                            </td>
+                            <td class="mono-short" th:text="${#strings.abbreviate(ws.sourceHash, 15)}">hash</td>
+                            <td>
+                                <span class="badge text-bg-secondary" th:text="${ws.state}">PARSED</span>
+                            </td>
+                            <td>
+                                <span th:if="${ws.sharedDemo}" class="badge text-bg-info">Shared Demo</span>
+                                <span th:unless="${ws.sharedDemo}" class="badge text-bg-light">Private</span>
+                            </td>
+                            <td>
+                                <a th:href="@{'/workspaces/' + ${ws.id}}" class="btn btn-outline-primary btn-sm">Open</a>
+                                <a th:href="@{'/workspaces/' + ${ws.id} + '/runs'}" class="btn btn-outline-secondary btn-sm">Runs</a>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(workspaces)}">
+                            <td colspan="5" class="text-muted text-center py-3">No workspaces found. Upload a Maven project ZIP to begin.</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="card p-3">
+                <h2 class="h5 mb-3">Import Maven Project ZIP</h2>
+                <form th:action="@{/workspaces}" method="post" enctype="multipart/form-data">
+                    <div class="mb-3">
+                        <label for="wsName" class="form-label">Workspace Name</label>
+                        <input id="wsName" name="name" type="text" class="form-control" maxlength="150"
+                               placeholder="e.g., Order Discount Service" required/>
+                    </div>
+                    <div class="mb-3">
+                        <label for="wsFile" class="form-label">Single-Module Maven ZIP (max 25 MB)</label>
+                        <input id="wsFile" name="file" type="file" accept=".zip" class="form-control" required/>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Upload &amp; Scan AST</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

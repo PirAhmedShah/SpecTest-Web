@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Admin Panel')}"></head>
+<body>
+<div th:replace="~{fragments/layout :: navbar}"></div>
+<div th:replace="~{fragments/layout :: alerts}"></div>
+
+<div class="container pb-5">
+    <h1 class="h4 mb-4">Administration &amp; Operations</h1>
+
+    <div class="row g-4 mb-4">
+        <div class="col-md-6">
+            <div class="card p-3 h-100">
+                <h2 class="h5 mb-3">LLM Configuration Status</h2>
+                <p class="small mb-1"><strong>Endpoint:</strong> <code th:text="${llmEndpoint}">https://...</code></p>
+                <p class="small mb-1"><strong>Model:</strong> <code th:text="${llmModel}">gpt-4o-mini</code></p>
+                <p class="small mb-0">
+                    <strong>API Key Status:</strong>
+                    <span th:if="${llmConfigured}" class="badge text-bg-success">Configured via Environment</span>
+                    <span th:unless="${llmConfigured}" class="badge text-bg-warning">Not Configured (Manual Mode)</span>
+                </p>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card p-3 h-100">
+                <h2 class="h5 mb-3">Backup &amp; Restore Readiness</h2>
+                <p class="small mb-2">
+                    <strong>Workspaces Volume Ready:</strong>
+                    <span th:text="${workspacesDirExists ? 'Yes' : 'Not Created Yet'}">Yes</span>
+                </p>
+                <p class="small text-muted mb-3" th:text="${lastBackupStatus}">Status</p>
+                <form th:action="@{/admin/backup}" method="post">
+                    <button type="submit" class="btn btn-outline-primary btn-sm">Verify Snapshot Backup Readiness</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="card p-3">
+        <h2 class="h5 mb-3">Registered Users</h2>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Email</th>
+                    <th>Display Name</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="u : ${users}">
+                    <td th:text="${u.id}">1</td>
+                    <td th:text="${u.email}">user@spectest.local</td>
+                    <td th:text="${u.displayName}">User</td>
+                    <td><span class="badge text-bg-dark" th:text="${u.role}">USER</span></td>
+                    <td>
+                        <span th:if="${u.active}" class="badge text-bg-success">Active</span>
+                        <span th:unless="${u.active}" class="badge text-bg-secondary">Disabled</span>
+                    </td>
+                    <td>
+                        <form th:action="@{'/admin/users/' + ${u.id} + '/toggle'}" method="post" class="m-0">
+                            <button type="submit" class="btn btn-outline-secondary btn-sm"
+                                    th:disabled="${u.id == currentUser.id}"
+                                    th:text="${u.active ? 'Disable' : 'Activate'}">Toggle</button>
+                        </form>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

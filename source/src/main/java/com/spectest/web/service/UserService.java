@@ -3,6 +3,7 @@ package com.spectest.web.service;
 import com.spectest.web.persistence.AppUser;
 import com.spectest.web.persistence.AppUserRepository;
 import java.util.List;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,20 +45,38 @@ public class UserService {
         return userRepository.save(user);
     }
 
+    @Transactional(readOnly = true)
     public AppUser getByEmail(String email) {
         return userRepository.findByEmailIgnoreCase(email)
             .orElseThrow(() -> new ValidationException("User not found."));
     }
 
+    @Transactional(readOnly = true)
     public List<AppUser> findAll() {
-        return userRepository.findAll();
+        return userRepository.findAll(Sort.by(Sort.Direction.ASC, "id"));
+    }
+
+    @Transactional(readOnly = true)
+    public List<AppUser> listAllUsers() {
+        return findAll();
     }
 
     @Transactional
     public AppUser setActive(Long userId, boolean active) {
         AppUser user = userRepository.findById(userId)
-            .orElseThrow(() -> new ValidationException("User not found."));
+            .orElseThrow(() -> new NotFoundException("User not found."));
         user.setActive(active);
+        return userRepository.save(user);
+    }
+
+    @Transactional
+    public AppUser toggleUserActive(Long targetUserId, Long currentAdminId) {
+        if (targetUserId != null && targetUserId.equals(currentAdminId)) {
+            throw new ValidationException("Administrators cannot deactivate their own account.");
+        }
+        AppUser user = userRepository.findById(targetUserId)
+            .orElseThrow(() -> new NotFoundException("User not found."));
+        user.setActive(!user.isActive());
         return userRepository.save(user);
     }
 }

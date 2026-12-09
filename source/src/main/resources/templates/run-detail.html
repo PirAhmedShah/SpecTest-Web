@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <meta th:if="${isActive}" http-equiv="refresh" content="3"/>
+    <title th:text="'Run #' + ${run.id} + ' — SpecTest Web'">Run Detail</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"/>
+    <link rel="stylesheet" th:href="@{/css/app.css}"/>
+</head>
+<body>
+<div th:replace="~{fragments/layout :: navbar}"></div>
+<div th:replace="~{fragments/layout :: alerts}"></div>
+
+<div class="container pb-5">
+    <div class="mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <a th:href="@{'/workspaces/' + ${workspace.id} + '/runs'}" class="btn btn-outline-secondary btn-sm">&larr; All Workspace Runs</a>
+        <div class="d-flex gap-2">
+            <a th:href="@{'/runs/' + ${run.id} + '/report.html'}" class="btn btn-primary btn-sm">Download HTML Report</a>
+        </div>
+    </div>
+
+    <div class="card p-3 mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center">
+            <div>
+                <h1 class="h4 mb-1" th:text="'Run #' + ${run.id} + ' — ' + ${workspace.name}">Run #1</h1>
+                <div class="small text-muted">
+                    Type: <strong th:text="${run.runType}">GENERATED</strong>
+                    | Samples: <strong th:text="${run.sampleCount}">100</strong>
+                    | Hash: <code th:text="${workspace.sourceHash}">hash</code>
+                </div>
+            </div>
+            <span class="badge fs-6"
+                  th:classappend="${run.status.name() == 'COMPLETED'} ? 'text-bg-success' :
+                                  (${run.status.name() == 'FAILED' or run.status.name() == 'TIMED_OUT'} ? 'text-bg-danger' : 'text-bg-warning')"
+                  th:text="${run.status}">COMPLETED</span>
+        </div>
+
+        <div class="row g-2 mt-3 text-center">
+            <div class="col"><div class="p-2 bg-light rounded">Passed: <strong th:text="${passedCount}">0</strong></div></div>
+            <div class="col"><div class="p-2 bg-light rounded">Failed: <strong th:text="${failedCount}">0</strong></div></div>
+            <div class="col"><div class="p-2 bg-light rounded">Error: <strong th:text="${errorCount}">0</strong></div></div>
+            <div class="col"><div class="p-2 bg-light rounded">Skipped: <strong th:text="${skippedCount}">0</strong></div></div>
+            <div class="col"><div class="p-2 bg-light rounded">Timed Out: <strong th:text="${timedOutCount}">0</strong></div></div>
+        </div>
+    </div>
+
+    <div class="card p-3">
+        <h2 class="h5 mb-3">Per-Test Results</h2>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                <tr>
+                    <th>Test Name</th>
+                    <th>Invariant</th>
+                    <th>Outcome</th>
+                    <th>Duration (ms)</th>
+                    <th>Failure / Counterexample Message</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="res : ${results}">
+                    <td><code th:text="${res.testName}">Test</code></td>
+                    <td th:text="${res.invariant != null ? '#' + res.invariant.id : '-'}">-</td>
+                    <td>
+                        <span class="badge"
+                              th:classappend="${res.outcome.name() == 'PASSED'} ? 'text-bg-success' :
+                                              (${res.outcome.name() == 'SKIPPED'} ? 'text-bg-warning' : 'text-bg-danger')"
+                              th:text="${res.outcome}">PASSED</span>
+                    </td>
+                    <td th:text="${res.durationMs}">12</td>
+                    <td class="small text-danger" th:text="${res.failureMessage}"></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(results)}">
+                    <td colspan="5" class="text-muted text-center py-3">
+                        No results recorded yet (run may still be executing or failed before Surefire output).
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

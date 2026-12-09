@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${workspace.name})}"></head>
+<body>
+<div th:replace="~{fragments/layout :: navbar}"></div>
+<div th:replace="~{fragments/layout :: alerts}"></div>
+
+<div class="container pb-5">
+    <div class="card p-3 mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h1 class="h4 mb-1" th:text="${workspace.name}">Workspace</h1>
+                <div class="small text-muted">
+                    State: <span class="badge text-bg-secondary" th:text="${workspace.state}">PARSED</span>
+                    | SHA-256: <code th:text="${workspace.sourceHash}">hash</code>
+                </div>
+            </div>
+            <div class="d-flex gap-2">
+                <a th:href="@{'/workspaces/' + ${workspace.id} + '/runs'}" class="btn btn-primary btn-sm">Test Runs</a>
+                <form th:if="${canEdit}" th:action="@{'/workspaces/' + ${workspace.id} + '/rescan'}" method="post" class="m-0">
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">Rescan AST</button>
+                </form>
+                <form th:if="${canEdit}" th:action="@{'/workspaces/' + ${workspace.id} + '/delete'}" method="post" class="m-0">
+                    <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card p-3 h-100">
+                <h2 class="h5 mb-3">Discovered Java 21 AST Inventory</h2>
+                <div th:if="${#lists.isEmpty(inventory.classes())}" class="text-muted small">
+                    No eligible public methods discovered on disk.
+                </div>
+                <div th:each="cls : ${inventory.classes()}" class="mb-3">
+                    <div class="fw-semibold" th:text="${cls.fullyQualifiedName()}">com.demo.Class</div>
+                    <ul class="list-group list-group-flush mt-1">
+                        <li class="list-group-item px-0 py-1 small d-flex justify-content-between"
+                            th:each="m : ${cls.eligibleMethods()}">
+                            <code th:text="${m.signatureDisplay()}">method()</code>
+                            <span class="text-muted" th:text="'-> ' + ${m.returnType()}">int</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card p-3 mb-4">
+                <h2 class="h5 mb-3">Requirements</h2>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                        <tr>
+                            <th>Key</th>
+                            <th>Title</th>
+                            <th>Target Method</th>
+                            <th></th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="req : ${requirements}">
+                            <td><span class="badge text-bg-dark" th:text="${req.externalKey}">REQ-001</span></td>
+                            <td th:text="${req.title}">Title</td>
+                            <td><code th:text="${req.targetClass} + '#' + ${req.targetMethod}">Target</code></td>
+                            <td class="text-end">
+                                <a th:href="@{'/requirements/' + ${req.id}}" class="btn btn-outline-primary btn-sm">Manage</a>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(requirements)}">
+                            <td colspan="4" class="text-muted text-center py-2">No requirements created yet.</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card p-3" th:if="${canEdit}">
+                <h2 class="h5 mb-3">Add Requirement</h2>
+                <form th:action="@{'/workspaces/' + ${workspace.id} + '/requirements'}" method="post">
+                    <div class="mb-2">
+                        <label for="reqTitle" class="form-label">Title</label>
+                        <input id="reqTitle" name="title" type="text" class="form-control form-control-sm" required/>
+                    </div>
+                    <div class="mb-2">
+                        <label for="reqStmt" class="form-label">Specification Statement</label>
+                        <textarea id="reqStmt" name="statement" rows="2" class="form-control form-control-sm" required></textarea>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col">
+                            <label for="reqClass" class="form-label">Target Class (FQCN)</label>
+                            <input id="reqClass" name="targetClass" type="text" class="form-control form-control-sm"
+                                   placeholder="com.demo.Calculator" required/>
+                        </div>
+                        <div class="col">
+                            <label for="reqMethod" class="form-label">Target Method Signature</label>
+                            <input id="reqMethod" name="targetMethod" type="text" class="form-control form-control-sm"
+                                   placeholder="calculateDiscount(int, int)" required/>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm">Create Requirement</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${requirement.externalKey})}"></head>
+<body>
+<div th:replace="~{fragments/layout :: navbar}"></div>
+<div th:replace="~{fragments/layout :: alerts}"></div>
+
+<div class="container pb-5">
+    <div class="mb-3">
+        <a th:href="@{'/workspaces/' + ${workspace.id}}" class="btn btn-outline-secondary btn-sm">&larr; Back to Workspace</a>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-5">
+            <div class="card p-3 mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="badge text-bg-dark" th:text="${requirement.externalKey}">REQ-001</span>
+                    <form th:if="${canEdit}" th:action="@{'/requirements/' + ${requirement.id} + '/delete'}" method="post" class="m-0">
+                        <button type="submit" class="btn btn-outline-danger btn-sm">Delete Requirement</button>
+                    </form>
+                </div>
+                <h1 class="h5" th:text="${requirement.title}">Title</h1>
+                <p class="small mb-2" th:text="${requirement.statement}">Statement</p>
+                <div class="small text-muted mb-3">
+                    Target: <code th:text="${requirement.targetClass} + '#' + ${requirement.targetMethod}">Target</code>
+                </div>
+
+                <form th:if="${canEdit}" th:action="@{'/requirements/' + ${requirement.id} + '/edit'}" method="post" class="border-top pt-3">
+                    <h2 class="h6 mb-2">Edit Requirement</h2>
+                    <div class="mb-2">
+                        <input name="title" type="text" class="form-control form-control-sm" th:value="${requirement.title}" required/>
+                    </div>
+                    <div class="mb-2">
+                        <textarea name="statement" rows="2" class="form-control form-control-sm" th:text="${requirement.statement}" required></textarea>
+                    </div>
+                    <div class="mb-2">
+                        <input name="targetClass" type="text" class="form-control form-control-sm" th:value="${requirement.targetClass}" required/>
+                    </div>
+                    <div class="mb-2">
+                        <input name="targetMethod" type="text" class="form-control form-control-sm" th:value="${requirement.targetMethod}" required/>
+                    </div>
+                    <button type="submit" class="btn btn-outline-primary btn-sm">Save Changes</button>
+                </form>
+            </div>
+
+            <div class="card p-3" th:if="${canEdit}">
+                <h2 class="h6 mb-2">AI Invariant Proposal (Consent Required)</h2>
+                <p class="small text-muted mb-2">
+                    Status:
+                    <span th:if="${llmConfigured}" class="badge text-bg-success">HTTPS LLM Configured</span>
+                    <span th:unless="${llmConfigured}" class="badge text-bg-warning">Unconfigured (Manual Fallback)</span>
+                </p>
+                <div class="small fw-semibold mb-1">Exact Outbound Payload Preview:</div>
+                <pre class="code-block mb-3" th:text="${consentPreview.serializedPayload()}">{}</pre>
+                <form th:action="@{'/requirements/' + ${requirement.id} + '/invariants/llm-propose'}" method="post">
+                    <input type="hidden" name="methodSignature" th:value="${consentPreview.methodSignature()}"/>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="consentCheck" name="consentConfirmed" value="true"/>
+                        <label class="form-check-label small" for="consentCheck">
+                            I explicitly consent to sending this requirement &amp; signature payload to the configured LLM endpoint.
+                        </label>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm">Propose Invariants with LLM</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="card p-3 mb-4">
+                <h2 class="h5 mb-3">Invariants &amp; Human-in-the-Loop Review</h2>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Type</th>
+                            <th>Config &amp; Rationale</th>
+                            <th>Status</th>
+                            <th th:if="${canEdit}">Review</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="inv : ${invariants}">
+                            <td th:text="'#' + ${inv.id}">#1</td>
+                            <td><code th:text="${inv.propertyType}">NUMERIC_RANGE</code></td>
+                            <td>
+                                <div class="mono-short small" th:text="${inv.configJson}">{}</div>
+                                <div class="small text-muted" th:text="${inv.rationale}">Rationale</div>
+                            </td>
+                            <td>
+                                <span class="badge"
+                                      th:classappend="${inv.status.name() == 'APPROVED'} ? 'text-bg-success' :
+                                                      (${inv.status.name() == 'REJECTED'} ? 'text-bg-danger' :
+                                                      (${inv.status.name() == 'MANUAL_ONLY'} ? 'text-bg-warning' : 'text-bg-secondary'))"
+                                      th:text="${inv.status}">DRAFT</span>
+                            </td>
+                            <td th:if="${canEdit}" class="text-nowrap">
+                                <form th:if="${inv.propertyType.name() != 'MANUAL_ONLY'}"
+                                      th:action="@{'/invariants/' + ${inv.id} + '/review'}" method="post" class="d-inline">
+                                    <input type="hidden" name="decision" value="APPROVED"/>
+                                    <button type="submit" class="btn btn-success btn-sm">Approve</button>
+                                </form>
+                                <form th:action="@{'/invariants/' + ${inv.id} + '/review'}" method="post" class="d-inline">
+                                    <input type="hidden" name="decision" value="REJECTED"/>
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">Reject</button>
+                                </form>
+                                <form th:action="@{'/invariants/' + ${inv.id} + '/delete'}" method="post" class="d-inline">
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm">Del</button>
+                                </form>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(invariants)}">
+                            <td colspan="5" class="text-muted text-center py-3">No invariants defined yet.</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card p-3" th:if="${canEdit}">
+                <h2 class="h5 mb-3">Create Manual Invariant</h2>
+                <form th:action="@{'/requirements/' + ${requirement.id} + '/invariants/manual'}" method="post">
+                    <div class="mb-2">
+                        <label for="propType" class="form-label">Property Template</label>
+                        <select id="propType" name="propertyType" class="form-select form-select-sm" required>
+                            <option th:each="pt : ${propertyTypes}" th:value="${pt}" th:text="${pt}">NUMERIC_RANGE</option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label for="cfgJson" class="form-label">Config JSON</label>
+                        <textarea id="cfgJson" name="configJson" rows="2" class="form-control form-control-sm mono-short"
+                                  required>{"min": 0, "max": 1000}</textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label for="ratText" class="form-label">Rationale</label>
+                        <input id="ratText" name="rationale" type="text" class="form-control form-control-sm" required/>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm">Add Invariant</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>
