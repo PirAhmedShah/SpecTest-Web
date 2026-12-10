@@ -1,0 +1,22 @@
+flowchart TD
+    Start([Developer Signs In]) --> Upload[Upload Single-Module Maven ZIP]
+    Upload --> ValidateZip{Valid ZIP, No Zip-Slip, pom.xml present?}
+    ValidateZip -- No --> ErrZip[Show Safe Validation Error] --> Upload
+    ValidateZip -- Yes --> ParseAst[JavaParser Java 21 AST Scan]
+    ParseAst --> AstOk{Syntax Valid?}
+    AstOk -- No --> StateErr[Mark Workspace ERROR + Show File/Line]
+    AstOk -- Yes --> CreateReq[Create Requirement Linked to Target Method]
+    CreateReq --> Mode{Choose Invariant Authoring Path}
+    Mode -- Manual --> ManualInv[Create Manual Invariant]
+    Mode -- LLM --> Consent{Explicit User Consent Confirmed?}
+    Consent -- No --> RejectConsent[Reject Request]
+    Consent -- Yes --> CallLlm[HTTPS Call to LLM Adapter]
+    CallLlm --> LlmOk{Valid Proposals?}
+    LlmOk -- No --> ManualInv
+    LlmOk -- Yes --> Review[Human-in-the-Loop Review: Approve / Reject]
+    ManualInv --> Review
+    Review --> TriggerRun[Queue BASELINE or GENERATED Sandbox Run]
+    TriggerRun --> Docker[Run mvn test inside Isolated Docker Container]
+    Docker --> ParseXml[XXE-Safe Surefire XML Parse]
+    ParseXml --> Export[View Outcomes & Export HTML / CSV / JSON Report]
+    Export --> End([Done])

@@ -1,0 +1,39 @@
+sequenceDiagram
+    actor Dev as Developer
+    participant Ctrl as RequirementController / TestRunController
+    participant Orch as LlmProposalOrchestrator
+    participant LLM as OpenAiCompatibleLlmAdapter
+    participant InvSvc as InvariantService
+    participant RunSvc as TestRunService
+    participant GenSvc as TestGenerationService
+    participant Async as SandboxAsyncRunner
+    participant Sandbox as DockerSandboxFacade
+    participant XML as SurefireXmlParser
+
+    Dev->>Ctrl: POST /invariants/llm-propose (consentConfirmed=true)
+    Ctrl->>Orch: proposeAndSave(reqId, sig, true)
+    Orch->>LLM: proposeInvariants(consentPreview)
+    alt LLM HTTPS Success
+        LLM-->>Orch: List<LlmProposal>
+        Orch->>InvSvc: saveLlmProposal(...) -> DRAFT / MANUAL_ONLY
+    else LLM Unconfigured / Timeout / Invalid JSON
+        LLM-->>Orch: throws LlmIntegrationException
+        Orch-->>Ctrl: fallbackToManual=true (safe message)
+    end
+
+    Dev->>Ctrl: POST /invariants/{id}/review (APPROVED)
+    Ctrl->>InvSvc: reviewInvariant(id, APPROVED)
+
+    Dev->>Ctrl: POST /workspaces/{id}/runs (GENERATED, sampleCount=100)
+    Ctrl->>RunSvc: triggerRun(...)
+    RunSvc->>GenSvc: generateForWorkspace(...)
+    GenSvc-->>RunSvc: List<GeneratedTest> (staged outside snapshot)
+    RunSvc->>Async: executeRunAsync(runId)
+    RunSvc-->>Ctrl: redirect /runs/{runId} (QUEUED)
+
+    Async->>Sandbox: executeInSandbox(workspace, GENERATED)
+    Sandbox->>Sandbox: copy snapshot + overlay staged tests + docker run --network=none
+    Sandbox->>XML: parseReports(target/surefire-reports)
+    XML-->>Sandbox: List<ParsedTestResult>
+    Sandbox-->>Async: SandboxOutcome(COMPLETED)
+    Async->>Async: persist TestResult rows & update TestRun

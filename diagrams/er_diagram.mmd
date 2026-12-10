@@ -1,0 +1,75 @@
+erDiagram
+    APP_USER ||--o{ WORKSPACE : owns
+    APP_USER ||--o{ INVARIANT : reviews
+    WORKSPACE ||--o{ REQUIREMENT : contains
+    WORKSPACE ||--o{ TEST_RUN : executes
+    REQUIREMENT ||--o{ INVARIANT : defines
+    INVARIANT ||--o{ GENERATED_TEST : materializes
+    TEST_RUN ||--o{ TEST_RESULT : captures
+    INVARIANT ||--o{ TEST_RESULT : links
+
+    APP_USER {
+        bigint user_id PK
+        varchar email UK
+        varchar display_name
+        varchar password_hash
+        varchar role
+        boolean active
+        timestamp created_at
+    }
+    WORKSPACE {
+        bigint workspace_id PK
+        bigint owner_id FK
+        varchar name
+        varchar root_path
+        varchar source_hash
+        varchar state
+        boolean shared_demo
+        timestamp created_at
+    }
+    REQUIREMENT {
+        bigint req_id PK
+        bigint workspace_id FK
+        varchar external_key
+        varchar title
+        text statement
+        varchar target_class
+        varchar target_method
+        timestamp created_at
+    }
+    INVARIANT {
+        bigint inv_id PK
+        bigint req_id FK
+        varchar property_type
+        text config_json
+        text rationale
+        varchar status
+        bigint reviewed_by FK
+        timestamp created_at
+    }
+    GENERATED_TEST {
+        bigint gen_id PK
+        bigint inv_id FK
+        varchar relative_path
+        varchar template_version
+        varchar compile_status
+        timestamp created_at
+    }
+    TEST_RUN {
+        bigint run_id PK
+        bigint workspace_id FK
+        varchar run_type
+        int sample_count
+        varchar status
+        timestamp started_at
+        timestamp completed_at
+    }
+    TEST_RESULT {
+        bigint result_id PK
+        bigint run_id FK
+        bigint inv_id FK
+        varchar test_name
+        varchar outcome
+        bigint duration_ms
+        text failure_message
+    }

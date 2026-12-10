@@ -71,7 +71,10 @@ public class UserService {
 
     @Transactional
     public AppUser toggleUserActive(Long targetUserId, Long currentAdminId) {
-        if (targetUserId != null && targetUserId.equals(currentAdminId)) {
+        if (targetUserId == null) {
+            throw new ValidationException("User ID is required.");
+        }
+        if (targetUserId.equals(currentAdminId)) {
             throw new ValidationException("Administrators cannot deactivate their own account.");
         }
         AppUser user = userRepository.findById(targetUserId)

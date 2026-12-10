@@ -1,0 +1,8 @@
+flowchart LR
+    Browser[Developer Browser HTTPS :443] --> Nginx[Nginx Alpine Reverse Proxy TLS 1.2/1.3]
+    Nginx -->|HTTP :8080| App[SpecTest Web Container Eclipse Temurin 21 JRE]
+    App -->|JDBC :5432| PG[(PostgreSQL 16 Container)]
+    App -->|Docker Socket| Sandbox[Ephemeral Maven 3.9.9 / JDK 21 Sandbox --network=none --cap-drop=ALL]
+    App -->|HTTPS :443 Optional| LLM[External OpenAI-Compatible LLM API]
+    App --- Vol[(spectest_workspaces Volume)]
+    PG --- PgVol[(spectest_pgdata Volume)]

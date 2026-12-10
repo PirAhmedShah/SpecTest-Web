@@ -1,0 +1,82 @@
+classDiagram
+    class AppUser {
+        +Long id
+        +String email
+        +String displayName
+        +Role role
+        +boolean active
+    }
+    class Workspace {
+        +Long id
+        +String name
+        +String rootPath
+        +String sourceHash
+        +State state
+        +boolean sharedDemo
+    }
+    class Requirement {
+        +Long id
+        +String externalKey
+        +String title
+        +String statement
+        +String targetClass
+        +String targetMethod
+    }
+    class Invariant {
+        +Long id
+        +PropertyType propertyType
+        +String configJson
+        +String rationale
+        +Status status
+    }
+    class TestRun {
+        +Long id
+        +RunType runType
+        +int sampleCount
+        +Status status
+    }
+    class TestResult {
+        +Long id
+        +String testName
+        +Outcome outcome
+        +long durationMs
+    }
+
+    class LlmClient {
+        <<interface>>
+        +isConfigured() boolean
+        +buildConsentPreview(Requirement, String) ConsentPreview
+        +proposeInvariants(ConsentPreview) List~LlmProposal~
+    }
+    class OpenAiCompatibleLlmAdapter {
+        -int timeoutSeconds
+        -int maxRetries
+        +proposeInvariants(ConsentPreview) List~LlmProposal~
+    }
+    class PropertyTemplateStrategy {
+        <<interface>>
+        +supportedType() PropertyType
+        +validateConfig(String, MethodSignature) void
+        +generateTestClassSource(GeneratedTestContext) String
+    }
+    class AbstractPropertyStrategy {
+        <<abstract>>
+        #renderPropertyTestClass(...) String
+    }
+    class NonNullReturnStrategy
+    class NumericRangeStrategy
+    class ExceptionOnInvalidInputStrategy
+    class DockerSandboxFacade {
+        +executeInSandbox(Workspace, RunType) SandboxOutcome
+    }
+
+    AppUser "1" --> "*" Workspace : owns
+    Workspace "1" --> "*" Requirement : contains
+    Requirement "1" --> "*" Invariant : specifies
+    Workspace "1" --> "*" TestRun : executes
+    TestRun "1" --> "*" TestResult : records
+    LlmClient <|.. OpenAiCompatibleLlmAdapter
+    PropertyTemplateStrategy <|.. AbstractPropertyStrategy
+    AbstractPropertyStrategy <|-- NonNullReturnStrategy
+    AbstractPropertyStrategy <|-- NumericRangeStrategy
+    AbstractPropertyStrategy <|-- ExceptionOnInvalidInputStrategy
