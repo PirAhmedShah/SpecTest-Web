@@ -5,7 +5,9 @@ import com.spectest.web.persistence.AppUser;
 import com.spectest.web.persistence.TestResult;
 import com.spectest.web.persistence.TestRun;
 import com.spectest.web.persistence.Workspace;
+import com.spectest.web.reporting.CsvReportService;
 import com.spectest.web.reporting.HtmlReportService;
+import com.spectest.web.reporting.JsonReportService;
 import com.spectest.web.service.SpecTestException;
 import com.spectest.web.service.WorkspaceService;
 import java.nio.charset.StandardCharsets;
@@ -28,16 +30,22 @@ public class TestRunController {
     private final TestRunService testRunService;
     private final WorkspaceService workspaceService;
     private final HtmlReportService htmlReportService;
+    private final CsvReportService csvReportService;
+    private final JsonReportService jsonReportService;
     private final CurrentUserHelper currentUserHelper;
 
     public TestRunController(
             TestRunService testRunService,
             WorkspaceService workspaceService,
             HtmlReportService htmlReportService,
+            CsvReportService csvReportService,
+            JsonReportService jsonReportService,
             CurrentUserHelper currentUserHelper) {
         this.testRunService = testRunService;
         this.workspaceService = workspaceService;
         this.htmlReportService = htmlReportService;
+        this.csvReportService = csvReportService;
+        this.jsonReportService = jsonReportService;
         this.currentUserHelper = currentUserHelper;
     }
 
@@ -113,6 +121,32 @@ public class TestRunController {
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"spectest-run-" + runId + ".html\"")
             .contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
             .body(html.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @GetMapping("/runs/{runId}/report.csv")
+    public ResponseEntity<byte[]> downloadCsvReport(
+            @PathVariable("runId") Long runId,
+            Authentication authentication) {
+        AppUser user = currentUserHelper.resolveUser(authentication);
+        boolean isAdmin = currentUserHelper.isAdmin(authentication);
+        String csv = csvReportService.generateCsvReport(runId, user.getId(), isAdmin);
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"spectest-run-" + runId + ".csv\"")
+            .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+            .body(csv.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @GetMapping("/runs/{runId}/report.json")
+    public ResponseEntity<byte[]> downloadJsonReport(
+            @PathVariable("runId") Long runId,
+            Authentication authentication) {
+        AppUser user = currentUserHelper.resolveUser(authentication);
+        boolean isAdmin = currentUserHelper.isAdmin(authentication);
+        String json = jsonReportService.generateJsonReport(runId, user.getId(), isAdmin);
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"spectest-run-" + runId + ".json\"")
+            .contentType(new MediaType(MediaType.APPLICATION_JSON, StandardCharsets.UTF_8))
+            .body(json.getBytes(StandardCharsets.UTF_8));
     }
 
     private long countOutcome(List<TestResult> results, TestResult.Outcome outcome) {

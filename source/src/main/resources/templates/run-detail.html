@@ -17,6 +17,8 @@
         <a th:href="@{'/workspaces/' + ${workspace.id} + '/runs'}" class="btn btn-outline-secondary btn-sm">&larr; All Workspace Runs</a>
         <div class="d-flex gap-2">
             <a th:href="@{'/runs/' + ${run.id} + '/report.html'}" class="btn btn-primary btn-sm">Download HTML Report</a>
+            <a th:href="@{'/runs/' + ${run.id} + '/report.csv'}" class="btn btn-outline-primary btn-sm">Download CSV</a>
+            <a th:href="@{'/runs/' + ${run.id} + '/report.json'}" class="btn btn-outline-primary btn-sm">Download JSON</a>
         </div>
     </div>
 
