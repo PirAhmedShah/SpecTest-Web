@@ -1,7 +1,7 @@
 # Formal Code Inspection 02 — Security, Thymeleaf UI, Reporting & Deployment
 
-- **Inspection Date**: 2026-12-11
-- **Baseline / Tag**: `v1.0` (`256d056`) & `v1.1` (`0388f40`)
+- **Inspection Date**: 2026-12-10
+- **Baseline / Tag**: `v1.0` (`7e2f6eb`) & `v1.1` (`e326f88`)
 - **Inspection Team**:
   - Moderator / Reader: **Muhammad Muzammil Ayan (24-3044)**
   - Author / Inspector: **Pir Ahmed Shah (24P-3000)**

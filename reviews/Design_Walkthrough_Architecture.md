@@ -1,6 +1,6 @@
 # Architecture Design Walkthrough — SpecTest Web
 
-- **Walkthrough Date**: 2026-12-11
+- **Walkthrough Date**: 2026-11-25
 - **Participants**: **Pir Ahmed Shah (24P-3000)**, **Muhammed Maaz (24P-3032)**, **Muhammad Muzammil Ayan (24-3044)**
 
 ## 1. Layered Package Architecture

@@ -1,5 +1,7 @@
 # SpecTest Web — Verification Summary (`v1.1`)
 
+**Verification Run:** 2026-12-10 17:07–17:08 (+05:00)
+
 ## 1. Canonical Verification Command
 ```bash
 cd /home/ahmd/workspace/scd/source

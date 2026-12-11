@@ -17,7 +17,15 @@ hs_err_pid*
 
 # Runtime / Local data
 source/data/
+source/.jqwik-database
+build/
 *.db
 *.sqlite
 .env
 SpecTestWeb.zip
+
+# Python / E2E
+e2e/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
